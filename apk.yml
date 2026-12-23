@@ -1,0 +1,130 @@
+name: APK
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['users.txt', '**.md']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Key
+        run: |
+          if [ ! -f key.jks ]; then
+            keytool -genkeypair -keystore key.jks -storepass sklad123 -keypass sklad123 -alias k -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Sklad"
+            git config user.name github-actions
+            git config user.email github-actions@github.com
+            git add key.jks
+            git commit -m "key"
+            git push
+          fi
+      - name: Project
+        run: |
+          P=android/app/src/main
+          mkdir -p $P/assets $P/java/ua/sklad $P/res/drawable $P/res/mipmap-anydpi-v26
+          cp index.html $P/assets/
+          curl -fsSL https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js -o $P/assets/three.min.js
+          sed -i "s#https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js#three.min.js#; s#%USERS_URL%#https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_REF_NAME}/users.txt#" $P/assets/index.html
+          cat > android/settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+          cat > android/app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.5.2' }
+          android {
+            namespace 'ua.sklad'
+            compileSdk 34
+            defaultConfig {
+              applicationId 'ua.sklad.ingibitor'
+              minSdk 26
+              targetSdk 34
+              versionCode Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER') ?: '1')
+              versionName '1.0'
+            }
+            signingConfigs { main { storeFile file('../../key.jks'); storePassword 'sklad123'; keyAlias 'k'; keyPassword 'sklad123' } }
+            buildTypes { release { signingConfig signingConfigs.main } }
+            lint { checkReleaseBuilds false }
+          }
+          EOF
+          cat > $P/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.VIBRATE"/>
+            <application android:label="Склад інгібітора" android:icon="@mipmap/ic_launcher" android:theme="@android:style/Theme.Material.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize">
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+          cat > $P/java/ua/sklad/MainActivity.java <<'EOF'
+          package ua.sklad;
+          import android.app.Activity;
+          import android.content.*;
+          import android.os.Bundle;
+          import android.webkit.*;
+          public class MainActivity extends Activity {
+            protected void onCreate(Bundle b) {
+              super.onCreate(b);
+              WebView w = new WebView(this);
+              w.getSettings().setJavaScriptEnabled(true);
+              w.getSettings().setDomStorageEnabled(true);
+              w.setWebViewClient(new WebViewClient());
+              w.setWebChromeClient(new WebChromeClient());
+              w.addJavascriptInterface(new Object() {
+                @JavascriptInterface public void copy(String t) {
+                  ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("sklad", t));
+                }
+              }, "App");
+              setContentView(w);
+              w.loadUrl("file:///android_asset/index.html");
+            }
+          }
+          EOF
+          cat > $P/res/drawable/fg.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+          <group android:scaleX="0.88" android:scaleY="0.88" android:pivotX="54" android:pivotY="54">
+          <path android:pathData="M29,59 Q36,54 43,59 T57,59 T71,59 T80,57 A14,14 0 0 1 67,72 H41 A14,14 0 0 1 29,59 Z" android:fillColor="#D97C3AED"/>
+          <path android:pathData="M41,44 H67 A14,14 0 0 1 67,72 H41 A14,14 0 0 1 41,44 Z" android:strokeColor="#2622D3EE" android:strokeWidth="9" android:strokeLineCap="round"/>
+          <path android:pathData="M41,44 H67 A14,14 0 0 1 67,72 H41 A14,14 0 0 1 41,44 Z" android:strokeColor="#5922D3EE" android:strokeWidth="5.5" android:strokeLineCap="round"/>
+          <path android:pathData="M41,44 H67 A14,14 0 0 1 67,72 H41 A14,14 0 0 1 41,44 Z" android:strokeColor="#FF22D3EE" android:strokeWidth="2.6" android:strokeLineCap="round"/>
+          <path android:pathData="M41,44 H67 A14,14 0 0 1 67,72 H41 A14,14 0 0 1 41,44 Z" android:strokeColor="#D9E8FDFF" android:strokeWidth="0.8" android:strokeLineCap="round"/>
+          <path android:pathData="M54,20 C54,20 46,29 46,34 A8,8 0 0 0 62,34 C62,29 54,20 54,20 Z" android:strokeColor="#2634D399" android:strokeWidth="9" android:strokeLineCap="round"/>
+          <path android:pathData="M54,20 C54,20 46,29 46,34 A8,8 0 0 0 62,34 C62,29 54,20 54,20 Z" android:strokeColor="#5934D399" android:strokeWidth="5.5" android:strokeLineCap="round"/>
+          <path android:pathData="M54,20 C54,20 46,29 46,34 A8,8 0 0 0 62,34 C62,29 54,20 54,20 Z" android:strokeColor="#FF34D399" android:strokeWidth="2.6" android:strokeLineCap="round"/>
+          <path android:pathData="M54,20 C54,20 46,29 46,34 A8,8 0 0 0 62,34 C62,29 54,20 54,20 Z" android:strokeColor="#D9E8FDFF" android:strokeWidth="0.8" android:strokeLineCap="round"/>
+          <path android:pathData="M29,59 Q36,54 43,59 T57,59 T71,59 T79,58" android:strokeColor="#26A78BFA" android:strokeWidth="9" android:strokeLineCap="round"/>
+          <path android:pathData="M29,59 Q36,54 43,59 T57,59 T71,59 T79,58" android:strokeColor="#59A78BFA" android:strokeWidth="5.5" android:strokeLineCap="round"/>
+          <path android:pathData="M29,59 Q36,54 43,59 T57,59 T71,59 T79,58" android:strokeColor="#FFA78BFA" android:strokeWidth="2.6" android:strokeLineCap="round"/>
+          <path android:pathData="M29,59 Q36,54 43,59 T57,59 T71,59 T79,58" android:strokeColor="#D9E8FDFF" android:strokeWidth="0.8" android:strokeLineCap="round"/>
+          <path android:pathData="M41,73 L37,82 M67,73 L71,82 M31,82 H77" android:strokeColor="#5922D3EE" android:strokeWidth="5.5" android:strokeLineCap="round"/>
+          <path android:pathData="M41,73 L37,82 M67,73 L71,82 M31,82 H77" android:strokeColor="#FF22D3EE" android:strokeWidth="2.6" android:strokeLineCap="round"/>
+          <path android:pathData="M41,73 L37,82 M67,73 L71,82 M31,82 H77" android:strokeColor="#D9E8FDFF" android:strokeWidth="0.8" android:strokeLineCap="round"/>
+          </group>
+          </vector>
+          EOF
+          cat > $P/res/drawable/bg.xml <<'EOF'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#FF070D1C"/></shape>
+          EOF
+          cat > $P/res/mipmap-anydpi-v26/ic_launcher.xml <<'EOF'
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@drawable/bg"/><foreground android:drawable="@drawable/fg"/></adaptive-icon>
+          EOF
+      - name: Build
+        run: gradle -p android assembleRelease
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk sklad.apk
+          gh release create "v$GITHUB_RUN_NUMBER" sklad.apk --title "Sklad $GITHUB_RUN_NUMBER" --notes "sklad.apk"
