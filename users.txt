@@ -1,2 +1,2 @@
 # ім’я:код:admin. Видаліть рядок, щоб забрати доступ.
-admin:7960d0ecb841b6226156ad7e48fb9bfa2dbe86e34ece7e83070b7b1863fe876b:admin
+Maxim:0fa4ec79db73ec537adfc6e0dde9d9169fe1ada607fb6fb858dd75852c97da13:admin
